@@ -1,6 +1,9 @@
 'use client';
+import { useState } from 'react';
+import TelemetryDetail from './TelemetryDetail';
+import SignaturePad from '../common/SignaturePad';
+import { formatDistanceKm as haversineKm } from '../../../../shared/geo';
 
-import React from 'react';
 
 interface Laporan {
   id: number;
@@ -49,7 +52,7 @@ interface Props {
   isAdmin: boolean;
   isApproving: boolean;
   onDownloadPdf: () => void;
-  onApprove: (safetyStatus: 'aman' | 'tidak_aman') => void;
+  onApprove: (safetyStatus: 'aman' | 'tidak_aman', ttdApprover: string) => void;
   onClose: () => void;
 }
 
@@ -76,17 +79,11 @@ function formatDuration(seconds: number | null | undefined) {
   return `${seconds} detik`;
 }
 
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
-  const radius = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const value = Math.sin(dLat / 2) ** 2
-    + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-  return (radius * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))).toFixed(1);
-}
+
 
 export default function TaskDetailModal({ tugas, jenisLabel, jenisColor, isDownloading, isAdmin, isApproving, onDownloadPdf, onApprove, onClose }: Props) {
   const latestTracking = tugas.tracking?.[0] ?? null;
+  const [ttdApprover, setTtdApprover] = useState<string | null>(null);
   const laporan = latestTracking?.laporan ?? [];
   const completed = tugas.status === 'completed';
   const needsApproval = tugas.status === 'need_approval';
@@ -122,6 +119,7 @@ export default function TaskDetailModal({ tugas, jenisLabel, jenisColor, isDownl
           </div>
 
           <section className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+            {latestTracking && <TelemetryDetail key={latestTracking.id} trackingId={latestTracking.id} />}
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-3">Data Petugas</p>
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-full bg-primary text-white flex items-center justify-center font-extrabold text-sm shrink-0">
@@ -219,14 +217,19 @@ export default function TaskDetailModal({ tugas, jenisLabel, jenisColor, isDownl
           ) : null}
         </div>
 
+        {isAdmin && latestTracking?.status === 'stopped' && latestTracking.approvalStatus !== 'approved' && (
+          <div className="px-4 pt-3 border-t border-slate-200 bg-white shrink-0">
+            <SignaturePad label="Tanda tangan penyetuju" height={110} onChange={setTtdApprover} />
+          </div>
+        )}
         <div className="p-4 border-t border-slate-200 bg-white shrink-0 flex flex-col-reverse sm:flex-row gap-2">
           <button onClick={onClose} className="sm:w-1/3 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50">Tutup</button>
           {isAdmin && latestTracking?.status === 'stopped' && latestTracking.approvalStatus !== 'approved' && (
             <div className="flex-1 grid grid-cols-2 gap-2">
-              <button onClick={() => onApprove('aman')} disabled={isApproving} className="py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1 hover:bg-emerald-700 disabled:opacity-50">
+              <button onClick={() => ttdApprover && onApprove('aman', ttdApprover)} disabled={isApproving || !ttdApprover} className="py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1 hover:bg-emerald-700 disabled:opacity-50">
                 <span className="material-symbols-outlined text-[18px]">verified</span> Approve Aman
               </button>
-              <button onClick={() => onApprove('tidak_aman')} disabled={isApproving} className="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center justify-center gap-1 hover:bg-rose-700 disabled:opacity-50">
+              <button onClick={() => ttdApprover && onApprove('tidak_aman', ttdApprover)} disabled={isApproving || !ttdApprover} className="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center justify-center gap-1 hover:bg-rose-700 disabled:opacity-50">
                 <span className="material-symbols-outlined text-[18px]">gpp_bad</span> Approve Tidak Aman
               </button>
             </div>

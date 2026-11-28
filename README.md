@@ -26,6 +26,16 @@ Token akun yang dihapus atau dinonaktifkan ditolak pada request terproteksi beri
 
 Sidebar admin: **Tugas, Live, Map, Akun, Setting**. Tab **Jadwal Kereta**, tabel, dan form CRUD-nya sudah dihapus karena tidak digunakan lagi. API/database jadwal lama tetap tersedia; tombol warning PPJ tetap digunakan.
 
+### Foto halaman login
+
+Super Admin (role `admin`) dapat membuka **Setting → Foto Halaman Login** untuk menambah, melihat, mengedit judul/mengganti file, menghapus, menentukan urutan, dan mengaktifkan/nonaktifkan foto. Unggahan mendukung PNG/JPG maksimal 5 MB dan 40 megapiksel, dengan pemeriksaan isi dan decoding gambar di backend. Foto disimpan di MySQL sehingga tetap tersedia setelah restart backend dan tidak bergantung pada folder upload lokal.
+
+Panel kiri login desktop menampilkan foto aktif menurut urutan, berganti setiap 6 detik, dan menyediakan tombol pemilih foto. Preferensi reduced motion menonaktifkan pergantian otomatis. Jika semua foto dihapus/nonaktif, gambar bawaan `/cc206.png` digunakan; login tetap dapat dipakai saat layanan foto gagal. Tata letak login mobile tetap menggunakan form dan logo.
+
+API publik: `GET /api/login-photos` (metadata foto aktif) dan `GET /api/login-photos/:id/image` (gambar; termasuk foto nonaktif untuk pratinjau admin). Foto login merupakan aset publik. CRUD khusus admin tersedia pada `/api/admin/login-photos` dengan `GET`, `POST`, `PATCH /:id`, dan `DELETE /:id`. POST/PATCH memakai multipart field `title`, `sortOrder`, `isActive`, dan file `photo`; file wajib saat tambah, opsional saat edit.
+
+Deployment: jalankan `npx prisma generate` dan migrasi `20261014120000_add_login_photos`. Untuk instalasi lama yang memakai `db push`, endpoint membuat tabel `login_photos` secara idempoten seperti fitur MAP. Pengujian regresi tersedia melalui `npm test` di backend, termasuk HTTP/JWT, CRUD, unggahan, dan hak akses foto login.
+
 ### Penugasan dan inspeksi
 
 - Form penugasan menggunakan dropdown stasiun; admin juga dapat memilih titik MAP miliknya. Tambah/hapus tugas menampilkan notifikasi hasil.
@@ -69,7 +79,7 @@ Nama arah tidak ditentukan dari tujuan tugas penerima. Endpoint terbaru tidak me
 
 ### Import Excel
 
-Unduh template melalui dashboard, isi sheet pertama **Template Penugasan**, lalu unggah melalui Import Excel. UI menerima `.xlsx/.xls`; backend membatasi file 5 MB dengan field multipart `file`.
+Unduh template melalui dashboard, isi sheet pertama **Template Penugasan**, lalu unggah melalui Import Excel. UI hanya menerima `.xlsx`; backend membatasi file 5 MB dengan field multipart `file`.
 
 | Urutan | Kolom | Isi |
 | --- | --- | --- |
@@ -77,7 +87,7 @@ Unduh template melalui dashboard, isi sheet pertama **Template Penugasan**, lalu
 | 2 | Nama Petugas | Referensi; pencocokan tetap melalui NIPP |
 | 3 | Titik Awal | Nama stasiun/titik tersedia |
 | 4 | Titik Akhir | Berbeda dari titik awal |
-| 5 | Tanggal (YYYY-MM-DD) | Contoh `2026-09-22` atau sel tanggal Excel |
+| 5 | Tanggal (DD-MM-YYYY) | Contoh `22-09-2026`, `22 September 2026`, atau sel tanggal Excel |
 | 6 | Jam Mulai (HH:mm) | Contoh `08:00`; opsional |
 | 7 | Jam Selesai (HH:mm) | Contoh `16:00`; opsional |
 
@@ -93,19 +103,19 @@ Pertahankan urutan kolom karena backend membaca berdasarkan posisi. Template men
 
 Endpoint aktif: `/api/admin/tugas/template` dan `/api/admin/tugas/import`, di `admin.controller.ts`. Implementasi lama dalam `import.controller.ts` tidak terpasang pada router aktif.
 
-### Peta dan PWA
+### Peta dan pemulihan sesi
 
 Leaflet menampilkan tile OpenStreetMap. Geometri rel diambil melalui proxy Overpass dengan server cadangan; frontend menggunakan graph/Dijkstra untuk jalur rel. Lintasan tracking diproyeksikan ke geometri tersedia. Warna petugas konsisten berdasarkan NIPP.
 
 Menu MAP admin menyediakan marker stasiun, titik custom, tabel pencarian, input koordinat, klik/geser marker, dan pencarian alamat melalui proxy geocoding. Form penugasan memakai dropdown titik. Isolasi layer peta mencegah Leaflet menutupi modal/tombol.
 
-PWA aktif pada build production dan nonaktif saat development. Ada IndexedDB antrean offline dan hook sinkronisasi saat koneksi pulih, tetapi halaman tracking aktif masih mengirim request API langsung. Seluruh alur inspeksi/warning belum dapat dianggap mendukung offline penuh.
+Tracking aktif tetap mengirim request API secara online. State perjalanan disimpan di `localStorage` dan dipulihkan dari endpoint active-tracking. Service worker PWA lama sudah dilepas; `public/sw.js` hanya membersihkan cache instalasi lama agar bundle usang tidak tetap digunakan.
 
 ## Teknologi dan struktur
 
 | Modul | Teknologi |
 | --- | --- |
-| Frontend | Next.js 14.2.35, React 18, TypeScript 5, TailwindCSS 3.4, Leaflet 1.9, Axios, SheetJS, next-pwa, idb |
+| Frontend | Next.js 16.3.6, React 19, TypeScript 5, TailwindCSS 3.4, Leaflet 1.9, Axios, idb |
 | Backend | Express 5, TypeScript 6, Prisma/Client 5.20, MySQL, JWT, bcryptjs, multer, SheetJS, pdfmake, canvas |
 
 Lihat `package.json` masing-masing modul untuk rentang versi dan lockfile untuk instalasi reproducible.
@@ -127,10 +137,10 @@ Magang_KAI-DEPLOY/
 │       ├── lib/                    # Scheduler, static map, tabel MAP
 │       └── utils/                  # Import, status, penerima warning
 └── ppj-kai-frontend/
-    ├── next.config.mjs             # Next.js/PWA
+    ├── next.config.mjs             # Konfigurasi Next.js
     ├── public/                     # Manifest, ikon, service worker
     └── src/
-        ├── app/                    # login/register/admin/qc/guest/inspeksi
+        ├── app/                    # login/admin/qc/guest/inspeksi
         ├── components/             # Peta, modal, auth guard, layout
         ├── hooks/                  # Sinkronisasi offline
         └── lib/                    # API, audio, toast, stasiun, rel, offline
@@ -147,7 +157,7 @@ git clone https://github.com/mufid1012/Magang_KAI-DEPLOY.git
 cd Magang_KAI-DEPLOY
 ```
 
-Package root tidak memiliki script aplikasi. Jalankan perintah di modul masing-masing.
+Package root menyediakan `npm run verify` untuk test, typecheck, lint, dan build kedua modul. Jalankan aplikasi development dari modul masing-masing.
 
 ### Backend dan database development baru
 
@@ -166,7 +176,7 @@ NODE_ENV=development
 ```bash
 cd ppj-kai-backend
 npm ci
-npx prisma db push
+npx prisma migrate deploy
 npx prisma generate
 npx tsx seed-user.ts
 npx tsx seed-kategori.ts
@@ -211,16 +221,16 @@ Akun ini untuk pengembangan. Seeder membuat wilayah JR 6.1–6.13 dan tugas cont
 | --- | --- | --- |
 | Backend | `DATABASE_URL` | Koneksi MySQL Prisma |
 | Backend | `PORT` | Default 5001 |
-| Backend | `JWT_SECRET` | Isi sendiri; jangan mengandalkan secret fallback kode |
-| Backend | `FRONTEND_URL` | Origin CORS; default `*` |
+| Backend | `JWT_SECRET` | Wajib, minimal 32 karakter acak; server menolak start jika tidak valid |
+| Backend | `FRONTEND_URL` | Wajib di production; allowlist origin, pisahkan beberapa origin dengan koma |
 | Backend | `APP_URL` | Referer geocoding; default localhost |
 | Backend | `GEOCODING_API_URL` | Opsional; default pencarian Nominatim OpenStreetMap |
-| Backend | `TRACKING_BYPASS_ENABLED` | Bypass jadwal untuk request bypass; hanya string `false` menonaktifkan |
+| Backend | `TRACKING_BYPASS_ENABLED` | Bypass tersedia kecuali flag bernilai `false`; request harus mengirim `bypassMode: true` |
 | Frontend | `NEXT_PUBLIC_API_URL` | URL backend berakhiran `/api`; default localhost:5001/api |
-| Frontend | `NEXT_PUBLIC_TRACKING_BYPASS_ENABLED` | Toggle bypass; hanya string `false` menonaktifkan |
-| Keduanya | `NODE_ENV` | Development/production; memengaruhi PWA dan rincian error |
+| Frontend | `NEXT_PUBLIC_TRACKING_BYPASS_ENABLED` | Toggle bypass tersedia kecuali flag bernilai `false` |
+| Keduanya | `NODE_ENV` | Development/production; memengaruhi validasi konfigurasi dan rincian error |
 
-Mode bypass **tidak terbatas localhost** dan tersedia bila flag tidak diisi. UI dapat melewati pembatasan GPS/geofence/foto/jadwal untuk pengujian; backend mempunyai pemeriksaan bypass jadwal sendiri. Matikan kedua flag untuk pemakaian normal. Geofence UI bukan validasi geofence server.
+Mode bypass **tidak terbatas localhost** dan tersedia bila flag tidak diisi. UI dapat melewati pembatasan GPS/geofence/foto/jadwal untuk pengujian; backend mempunyai pemeriksaan bypass jadwal sendiri. Matikan kedua flag untuk pemakaian normal. Mode normal juga divalidasi geofence/foto di server; request bypass yang diizinkan melewati pemeriksaan tersebut.
 
 `NEXT_PUBLIC_*` dibaca saat build; perubahan URL atau flag frontend membutuhkan rebuild/redeploy.
 
@@ -233,8 +243,8 @@ Base path `/api`. Endpoint terproteksi memakai `Authorization: Bearer <token>`. 
 | Method | Path | Akses/fungsi |
 | --- | --- | --- |
 | GET | `/health` | Publik, cek database |
-| POST | `/auth/login`, `/auth/register` | Publik |
-| GET | `/auth/check/:nipp` | Publik |
+| POST | `/auth/login` | Publik dan dibatasi rate limiter |
+| POST/PATCH | `/admin/users`, `/admin/users/:id` | Hanya Super Admin (`admin`) untuk membuat/mengubah akun |
 | GET | `/auth/me` | JWT, profil |
 | PATCH | `/auth/profile` | JWT, profil termasuk suara sirine |
 | GET | `/kategori-temuan` | Publik, kategori aktif |
@@ -296,22 +306,9 @@ Verifikasi repository, branch, root directory, dan commit yang digunakan **setia
 
 ### Migrasi database lama
 
-Riwayat SQL belum mencakup seluruh schema terkini, misalnya sejumlah kolom pengguna, waktu tugas, wilayah, dan kategori. `prisma migrate deploy` pada database kosong saja belum menjamin struktur lengkap.
+Riwayat schema dilengkapi oleh `20261019120000_complete_legacy_schema`. Instalasi kosong menggunakan seluruh delapan migrasi. Database hasil db push perlu pemeriksaan dan baseline terlebih dahulu; ikuti [panduan migrasi](docs/MIGRATIONS.md). Jangan menjalankan reset/accept-data-loss pada database berisi data.
 
-- Database development baru: gunakan db push/generate sesuai instalasi.
-- Database berisi data: backup, bandingkan schema aktual terhadap schema.prisma, lalu tinjau/uji perubahan SQL pada salinan atau staging. Jangan memakai reset/accept-data-loss sebagai langkah rutin.
-- Database yang dibuat melalui db push perlu penyelarasan/baseline riwayat sebelum migrate deploy; jangan menambahkan ulang kolom yang sudah ada.
-- db push menyelaraskan struktur, tetapi tidak menjalankan pembaruan data dalam migration SQL.
-
-| Migrasi tersedia | Isi |
-| --- | --- |
-| `20260507225946_init` | Tabel dasar pengguna/tugas/tracking/laporan |
-| `20260718170000_add_map_locations` | Titik MAP |
-| `20260803120000_add_tracking_approval_train_schedules_warnings` | Approval, keselamatan, jadwal, warning |
-| `20260910120000_add_warning_route` | Snapshot stasiun dan ID sesi penerima warning |
-| `20260910130000_add_need_approval_task_status` | Pembaruan tugas lama yang belum approved |
-
-Kode kompatibilitas dapat membuat tabel map_locations yang belum tersedia; ini tidak menyinkronkan seluruh database. `prisma.config.ts` mengimpor `prisma/config` sementara dependensi Prisma 5.20: periksa kesesuaian config/versi jika CLI atau pemeriksaan TypeScript melaporkan modul tersebut tidak ditemukan.
+Mode bypass tetap tersedia untuk testing dengan perilaku flag lama. Mode normal sekarang memvalidasi foto dan geofence di backend. Foto laporan menggunakan LONGTEXT; key kategori/laporan maksimum 50 karakter. Alur approval dan pembatasan unduh PDF tetap berlaku.
 
 ## Verifikasi pengembangan
 
@@ -324,7 +321,7 @@ npm run lint
 npm run build
 ```
 
-Test backend memakai Node test runner + tsx: normalisasi import, status approval, pemilihan penerima/arah warning, serta controller dengan mock Prisma. Test ini bukan pengujian database/browser produksi. Build frontend memeriksa kompilasi, lint, dan tipe. Build PWA dapat mengubah public/sw.js; periksa diff sebelum commit.
+Test backend memakai Node test runner + tsx: normalisasi import, status approval, pemilihan penerima/arah warning, serta controller dengan mock Prisma. Test ini bukan pengujian database/browser produksi. Build frontend memeriksa kompilasi dan tipe.
 
 ## Troubleshooting
 
@@ -336,10 +333,20 @@ Test backend memakai Node test runner + tsx: normalisasi import, status approval
 | Tugas admin kosong | Periksa managerId; untuk QC periksa wilayah/nama stasiun |
 | PDF PPJ belum tersedia | Periksa approval tracking terbaru; pending approval masuk Riwayat |
 | CORS/API ke localhost di production | Periksa NEXT_PUBLIC_API_URL saat build dan FRONTEND_URL backend |
-| Tampilan PWA lama | Muat ulang/tutup-buka aplikasi; periksa service worker dan versi deployment |
+| Tampilan/cache lama | Muat ulang/tutup-buka aplikasi; service worker pembersih akan menghapus cache PWA versi lama |
 | GPS/kamera/suara gagal | Periksa HTTPS, izin, dukungan browser, dan interaksi pengguna untuk audio |
 | Jalur rel kosong | Periksa koneksi proxy railway/geometry dan Overpass; geometri bergantung data OSM |
 
 ## Konteks penggunaan
 
 Proyek dikembangkan untuk kebutuhan prototipe/internal. Repository belum menyertakan berkas LICENSE khusus untuk ketentuan penggunaan seluruh proyek.
+
+## Perbaikan audit 19 Oktober 2026
+
+Lihat [pemetaan temuan dan verifikasi](docs/AUDIT_IMPLEMENTATION.md). Gunakan Node 24 dan `npm ci` di masing-masing modul. Konfigurasi dan dependensi lokal harus mengikuti manifest/lockfile; jangan menggunakan node_modules dari versi aplikasi sebelumnya.
+
+`npm run verify` dari root menjalankan pengujian kedua modul, pemeriksaan tipe, lint dan build frontend. `npm run test:db` dari backend menjalankan integrasi HTTP/MySQL pada database terpisah sesuai docs/MIGRATIONS.md. GitHub Actions menjalankan pemeriksaan yang sama.
+
+Aplikasi tetap online-first: jejak GPS dipulihkan melalui localStorage dan sesi backend; laporan baru membutuhkan jaringan. Endpoint API lama dan model template tersimpan dipertahankan untuk kompatibilitas, bukan dihapus hanya karena tidak dipanggil frontend saat ini.
+
+Dokumentasi fitur kecepatan PPJ: [metode, konfigurasi, migrasi, pengujian, dan batasan perangkat](docs/TELEMETRY.md).
